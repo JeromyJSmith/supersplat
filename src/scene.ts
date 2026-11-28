@@ -717,4 +717,4 @@ class Scene {
     }
 }
 
-export { SceneConfig, Scene };
+export { type SceneConfig, Scene };

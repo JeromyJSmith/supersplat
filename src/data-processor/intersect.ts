@@ -393,4 +393,4 @@ class Intersect {
     }
 }
 
-export { Intersect, IntersectOptions, MaskOptions, RectOptions, SphereOptions, BoxOptions, SphereBrushOptions };
+export { Intersect, type IntersectOptions, type MaskOptions, type RectOptions, type SphereOptions, type BoxOptions, type SphereBrushOptions };

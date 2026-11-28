@@ -41,7 +41,7 @@ const apply = (m: number[], [x, y, z]: Vec3): Vec3 => [
 
 describe('the frame rule', () => {
     test('the version the ready message carries', () => {
-        expect(HOST_API_VERSION).toBe(2);
+        expect(HOST_API_VERSION).toBe(3);
     });
 
     test('a z-up site frame: east stays x, up becomes y, north becomes -z', () => {

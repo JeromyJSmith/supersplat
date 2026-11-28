@@ -168,4 +168,4 @@ const getSceneConfig = (overrides: any[]) => {
     return sceneConfig;
 };
 
-export { SceneConfig, getSceneConfig };
+export { type SceneConfig, getSceneConfig };

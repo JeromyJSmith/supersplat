@@ -121,4 +121,4 @@ class DataProcessor {
 
 export { DataProcessor };
 export type { IntersectOptions, CalcHistogramOptions, SelectByRangeOptions };
-export { MaskOptions, RectOptions, SphereOptions, BoxOptions, SphereBrushOptions } from './intersect';
+export { type MaskOptions, type RectOptions, type SphereOptions, type BoxOptions, type SphereBrushOptions } from './intersect';

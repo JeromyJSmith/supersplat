@@ -20,4 +20,4 @@ const pickWriteTarget = async (dir: FileSystemDirectoryHandle, filename: string)
     }
 };
 
-export { pickWriteTarget, WriteTarget };
+export { pickWriteTarget, type WriteTarget };

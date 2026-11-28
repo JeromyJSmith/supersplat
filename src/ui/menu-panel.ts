@@ -249,4 +249,4 @@ class MenuPanel extends Container {
     }
 }
 
-export { MenuItem, MenuPanel };
+export { type MenuItem, MenuPanel };

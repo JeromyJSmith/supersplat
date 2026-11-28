@@ -143,4 +143,4 @@ class ShapeTransformGizmo {
     }
 }
 
-export { ShapeGizmoMode, ShapeTransformGizmo };
+export { type ShapeGizmoMode, ShapeTransformGizmo };

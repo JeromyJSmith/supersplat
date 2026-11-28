@@ -61,4 +61,4 @@ const registerTransformHandlerEvents = (events: Events) => {
     registerPivotEvents(events);
 };
 
-export { registerTransformHandlerEvents, TransformHandler };
+export { registerTransformHandlerEvents, type TransformHandler };

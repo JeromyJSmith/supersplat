@@ -34,4 +34,4 @@ const saveExportSettings = async (settings: ExportSettings) => {
     });
 };
 
-export { ExportSettings, loadExportSettings, saveExportSettings };
+export { type ExportSettings, loadExportSettings, saveExportSettings };

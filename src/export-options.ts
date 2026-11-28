@@ -148,4 +148,4 @@ const buildExportOptions = (events: Events, exportType: ExportType, choices: Exp
     return options;
 };
 
-export { buildExportOptions, ExportChoices, ExportDialogResult, ExportType, SceneExportOptions };
+export { buildExportOptions, type ExportChoices, type ExportDialogResult, type ExportType, type SceneExportOptions };

@@ -80,4 +80,4 @@ class RecentStore<T extends { name: string, date: number }> {
 const recentFiles = new RecentStore<RecentFile>('supersplat', 'recent-files');
 const recentImports = new RecentStore<RecentImport>('supersplat-imports', 'recent-imports');
 
-export { recentFiles, recentImports, RecentImport, RecentStore };
+export { recentFiles, recentImports, type RecentImport, RecentStore };

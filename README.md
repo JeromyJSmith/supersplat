@@ -72,6 +72,22 @@ The code is `src/iframe-api.ts` (messages) and `src/host/` (`frame.ts`: checking
 | `supersplat:export` | host to editor | `fileType` (`ply`, `compressedPly`, `splat`, `sog`, `spz`), `filename` (optional), `maxSHBands` (optional, 0 to 3) | `{ ok, filename, fileType, byteLength, data: ArrayBuffer }`. The visible splats, written with the editor's own writers; the buffer is transferred, not copied. |
 | `supersplat:show-export` | host to editor | `exportType` (`ply`, `splat`, `sog`, `spz`, `viewer`) | `{ ok, exportType }`. Opens the editor's own export dialog (File > Export) with every option it carries: compression, spherical-harmonic bands, SOG iterations, SPZ version, the HTML or ZIP viewer with its start pose, animation and background colour. Answers when the dialog opens; the person finishes it. (Since version 2.) |
 
+### Version 3 project editing
+
+The embedding application can use the following requests in the same editor instance.
+
+| Request | Fields | Result |
+| --- | --- | --- |
+| `supersplat:open-project` | `url`, `filename` | Opens an ordinary SuperSplat document in an empty editor, including poses, timeline, palettes and transforms. Returns `{ok,filename,stats}`. |
+| `supersplat:set-reference-model` | `url`, `matrix` | Displays a self-contained GLB. The matrix has 16 column-major numbers mapping local model coordinates to the editor's Y-up world, with translation, rotation and scale. Pass `url: null` to clear it. Returns `{ok}`. |
+| `supersplat:set-chrome` | `visible` | Shows or hides the editor tools and preserves their panel states. Returns `{ok,visible}`. |
+| `supersplat:save-project` | `filename` | Transfers `{ok,filename,byteLength,data: ArrayBuffer}` containing a complete editable .ssproj archive. The host writes and verifies a new revision. |
+| `supersplat:snapshot-project` | `filename` | Returns the archive fields above plus `snapshotId`, `renderData: ArrayBuffer`, `renderFormat: 'spz'` and `pose`. Both files capture one revision. A zero-length render means the snapshot has no visible gaussians. |
+
+Call `supersplat:finish-snapshot` with `{snapshotId, persisted: boolean}` in both success and failure paths. The editor resumes input and queued edits when the host acknowledges the snapshot. Passing `true` records the captured edit cursor as saved.
+
+Open the project before setting its reference. The locked mesh draws in the world pass, which shares depth with the gaussian pass. Selection, undo and document export operate on the editable splat layers. Attach the design reference again when reopening a capture revision.
+
 ### Version 2: the host's layers
 
 A host that keeps a list of splat files (a manifest) sends its rows and the editor makes each one a scene element:

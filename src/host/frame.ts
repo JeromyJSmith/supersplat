@@ -19,7 +19,8 @@ type Quat = [number, number, number, number];
 type UpAxis = 'y' | 'z';
 
 // 1: import, scene-stats, export. 2: layers, camera pose, background, clip volumes, events.
-const HOST_API_VERSION = 2;
+// 3: reference geometry, editor chrome and project revisions.
+const HOST_API_VERSION = 3;
 
 const UP_AXES: readonly UpAxis[] = ['y', 'z'];
 

@@ -636,7 +636,7 @@ class SplatRenameOp {
 }
 
 export {
-    EditOp,
+    type EditOp,
     selectedRanges,
     SelectAllOp,
     SelectNoneOp,
@@ -652,7 +652,7 @@ export {
     PlacePivotOp,
     SetLocalFrameOp,
     ShapeTransformOp,
-    ShapeTransformState,
+    type ShapeTransformState,
     AnimTrackEditOp,
     MultiOp,
     AddSplatOp,

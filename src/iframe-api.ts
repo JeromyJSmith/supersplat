@@ -2,6 +2,7 @@ import { Events } from './events';
 import type { SceneExportOptions } from './export-options';
 import { HOST_API_VERSION } from './host/frame';
 import { HostLayers, watchSceneState, type HostEvent } from './host/layers';
+import { ReferenceModel } from './host/reference-model';
 import type { Scene } from './scene';
 import type { Splat } from './splat';
 
@@ -29,6 +30,12 @@ const GET_CAMERA_POSE = 'supersplat:get-camera-pose';
 const SET_BACKGROUND = 'supersplat:set-background';
 const APPLY_CLIP_VOLUMES = 'supersplat:apply-clip-volumes';
 const SHOW_EXPORT = 'supersplat:show-export';
+const SET_REFERENCE = 'supersplat:set-reference-model';
+const SET_CHROME = 'supersplat:set-chrome';
+const OPEN_PROJECT = 'supersplat:open-project';
+const SAVE_PROJECT = 'supersplat:save-project';
+const SNAPSHOT_PROJECT = 'supersplat:snapshot-project';
+const FINISH_SNAPSHOT = 'supersplat:finish-snapshot';
 const EVENT = 'supersplat:event';
 
 // the editor's own export dialogs (File > Export), with every option they carry
@@ -38,9 +45,36 @@ const LAYER_REQUESTS = [
     LOAD_LAYERS, SET_LAYER_VISIBLE, LIST_LAYERS, FRAME_LAYER, SET_CAMERA_POSE, GET_CAMERA_POSE, SET_BACKGROUND,
     APPLY_CLIP_VOLUMES
 ];
-const HOST_REQUESTS = [SCENE_STATS, IMPORT, EXPORT, HOST_INFO, SHOW_EXPORT, ...LAYER_REQUESTS];
+const HOST_REQUESTS = [SCENE_STATS, IMPORT, EXPORT, HOST_INFO, SHOW_EXPORT, SET_REFERENCE, SET_CHROME, OPEN_PROJECT, SAVE_PROJECT, SNAPSHOT_PROJECT, FINISH_SNAPSHOT, ...LAYER_REQUESTS];
 
 // set once the scene exists (registerHostLayers); requests before that are refused
+let reference: ReferenceModel | null = null;
+let projectBusy = false;
+let snapshot: { id: string, finish: (persisted: boolean) => void } | null = null;
+
+// Acknowledgement is separate from serialization because persistence belongs to
+// the host. Reject other host mutations and hold the editor's edit queue until
+// the host has verified the new files (or explicitly abandoned this save).
+const lockSnapshot = (events: Events) => {
+    const id = crypto.randomUUID();
+    const previousInert = document.body.inert;
+    document.body.inert = true;
+    const wasPlaying = events.invoke('timeline.playing');
+    if (wasPlaying) events.fire('timeline.setPlaying', false);
+    let resume: () => void;
+    const released = new Promise<void>((resolve) => {
+        resume = resolve;
+    });
+    const finish = (persisted: boolean) => {
+        if (persisted) events.fire('doc.saved');
+        snapshot = null;
+        document.body.inert = previousInert;
+        if (wasPlaying) events.fire('timeline.setPlaying', true);
+        resume();
+    };
+    snapshot = { id, finish };
+    return { id, finish, released };
+};
 let hostLayers: HostLayers | null = null;
 
 type HostExportType = 'ply' | 'compressedPly' | 'splat' | 'sog' | 'spz';
@@ -187,6 +221,16 @@ const layerRequest = (layers: HostLayers, data: any): any => {
 };
 
 const handleHostRequest = async (events: Events, data: any): Promise<{ result: any, transfer?: ArrayBuffer[] }> => {
+    if (data.type === FINISH_SNAPSHOT) {
+        if (!snapshot || snapshot.id !== data.snapshotId || typeof data.persisted !== 'boolean') {
+            throw new Error('Invalid snapshot acknowledgement');
+        }
+        snapshot.finish(data.persisted);
+        return { result: { ok: true } };
+    }
+    if (snapshot && ![SCENE_STATS, HOST_INFO, LIST_LAYERS, GET_CAMERA_POSE].includes(data.type)) {
+        throw new Error('A capture snapshot is awaiting persistence');
+    }
     if (LAYER_REQUESTS.includes(data.type)) {
         if (!hostLayers) {
             return { result: { ok: false, error: 'HOST_NOT_READY: wait for supersplat:ready' } };
@@ -194,6 +238,57 @@ const handleHostRequest = async (events: Events, data: any): Promise<{ result: a
         return { result: await layerRequest(hostLayers, data) };
     }
     switch (data.type) {
+        case SET_REFERENCE:
+            if (!reference) throw new Error('Editor not ready');
+            await reference.set(data.url, data.matrix);
+            return { result: { ok: true } };
+        case SET_CHROME:
+            if (typeof data.visible !== 'boolean') throw new Error('Expected a boolean visibility');
+            document.documentElement.classList.toggle('host-hide-chrome', !data.visible);
+            return { result: { ok: true, visible: data.visible } };
+        case OPEN_PROJECT:
+        case SAVE_PROJECT:
+        case SNAPSHOT_PROJECT: {
+            if (!hostLayers) throw new Error('Editor not ready');
+            if (projectBusy) throw new Error('Another project operation is in progress');
+            const filename = data.filename;
+            if (!isString(filename) || !filename.toLowerCase().endsWith('.ssproj')) throw new Error('Expected an .ssproj filename');
+            projectBusy = true;
+            try {
+                if (data.type === OPEN_PROJECT) {
+                    if (!isString(data.url)) throw new Error('Expected a project URL');
+                    const response = await fetch(data.url);
+                    if (!response.ok) throw new Error(`Project returned ${response.status}`);
+                    const file = new File([await response.blob()], filename);
+                    await events.invoke('doc.hostOpen', file);
+                    return { result: { ok: true, filename, stats: sceneStats(events) } };
+                }
+                const stream = new MemoryStream();
+                if (data.type === SNAPSHOT_PROJECT) {
+                    const lock = lockSnapshot(events);
+                    try {
+                        // Queue the persistence barrier immediately after the snapshot
+                        // task, before yielding control to another editor command.
+                        const pending = events.invoke('doc.hostSnapshot', filename, stream, () => hostLayers.getPose().pose);
+                        events.invoke('queue', () => lock.released);
+                        const { renderData, pose } = await pending;
+                        const bytes = stream.toArrayBuffer();
+                        return {
+                            result: { ok: true, snapshotId: lock.id, filename, byteLength: bytes.byteLength, data: bytes, renderData, renderFormat: 'spz', pose },
+                            transfer: [bytes, renderData]
+                        };
+                    } catch (error) {
+                        lock.finish(false);
+                        throw error;
+                    }
+                }
+                await events.invoke('doc.hostWrite', filename, stream);
+                const bytes = stream.toArrayBuffer();
+                return { result: { ok: true, filename, byteLength: bytes.byteLength, data: bytes }, transfer: [bytes] };
+            } finally {
+                projectBusy = false;
+            }
+        }
         case HOST_INFO:
             return {
                 result: {
@@ -323,6 +418,8 @@ const registerHostLayers = (scene: Scene, events: Events) => {
             window.parent.postMessage({ type: EVENT, ...event }, hostOrigin());
         }
     };
+    reference = new ReferenceModel(scene);
+    events.on('scene.clear', () => reference.clear());
     hostLayers = new HostLayers(scene, events, notify);
     if (isEmbedded()) {
         watchSceneState(events, notify);

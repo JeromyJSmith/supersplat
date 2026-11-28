@@ -849,9 +849,9 @@ export {
     Camera,
     defaultPostEffectSettings,
     ExperienceSettings,
-    SerializeSettings,
-    SogSettings,
-    SpzSettings,
-    ViewerExportSettings,
+    type SerializeSettings,
+    type SogSettings,
+    type SpzSettings,
+    type ViewerExportSettings,
     WebGPUUnavailableError
 };

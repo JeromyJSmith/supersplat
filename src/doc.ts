@@ -1,15 +1,16 @@
-import { ZipFileSystem, ZipReadFileSystem } from '@playcanvas/splat-transform';
+import { MemoryFileSystem, ZipFileSystem, ZipReadFileSystem } from '@playcanvas/splat-transform';
 import type { Asset, Quat } from 'playcanvas';
 
 import { decodeInstances, encodeInstances, restorePalettes } from './doc-instances';
 import type { EditorSplatResource } from './editor-splat-resource';
 import { Events } from './events';
 import { GaussianInstances } from './gaussian-instances';
+import { IndexRanges } from './index-ranges';
 import { BrowserFileSystem, BlobReadSource, loadSplatSource, sourcesOf } from './io';
 import { recentFiles } from './recent-files';
 import { Scene } from './scene';
 import { Splat } from './splat';
-import { writeResourceFile } from './splat-serialize';
+import { writeResourceFile, writeSplatFile } from './splat-serialize';
 import { Transform } from './transform';
 import { i18n } from './ui/localization';
 
@@ -109,7 +110,7 @@ const registerDocEvents = (scene: Scene, events: Events) => {
 
     // load the document from the given file. `handle` is the file's handle when
     // known, so a later save over the same file can be recognised
-    const loadDocument = async (file: File, handle?: FileSystemFileHandle) => {
+    const loadDocument = async (file: File, handle?: FileSystemFileHandle, host = false) => {
         events.fire('startSpinner');
 
         // Create streaming ZIP reader from the file
@@ -213,6 +214,10 @@ const registerDocEvents = (scene: Scene, events: Events) => {
                 pivot.place(transform);
             }
         } catch (error) {
+            if (host) {
+                resetScene();
+                throw error;
+            }
             await events.invoke('showPopup', {
                 type: 'error',
                 header: i18n.t('doc.load-failed'),
@@ -286,11 +291,11 @@ const registerDocEvents = (scene: Scene, events: Events) => {
 
     // returns the resource groups written, in resource file order, or null if
     // the save failed
-    const saveDocument = async (options: { stream?: FileSystemWritableFileStream, filename?: string, compact?: boolean }) => {
+    const saveDocument = async (options: { stream?: FileSystemWritableFileStream, filename?: string, compact?: boolean, host?: boolean, layers?: Splat[] }) => {
         events.fire('startSpinner');
 
         try {
-            const splats = events.invoke('scene.allSplats') as Splat[];
+            const splats = options.layers ?? events.invoke('scene.allSplats') as Splat[];
             const groups = groupByResource(splats, options.compact ?? true);
 
             // layer -> the resource file it reads from, and its remapped records
@@ -349,6 +354,7 @@ const registerDocEvents = (scene: Scene, events: Events) => {
             return groups;
         } catch (error) {
             await options.stream?.abort().catch(() => { /* the writer may already have aborted */ });
+            if (options.host) throw error;
             await events.invoke('showPopup', {
                 type: 'error',
                 header: i18n.t('doc.save-failed'),
@@ -395,6 +401,50 @@ const registerDocEvents = (scene: Scene, events: Events) => {
         }
         return true;
     };
+
+    // The embedding app opens a fresh editor for a document; refuse to
+    // replace any live content, including hidden layers or unsaved camera edits.
+    events.function('doc.hostOpen', async (file: File) => {
+        if (events.invoke('scene.allSplats').length || events.invoke('scene.dirty')) {
+            throw new Error('Open a project in an empty editor');
+        }
+        await loadDocument(file, undefined, true);
+        events.fire('doc.setName', file.name);
+        events.fire('doc.saved');
+    });
+
+    // The parent persists a new revision. Returning bytes is not a durable
+    // save, so the current file handle and the editor dirty flag stay intact.
+    events.function('doc.hostWrite', async (filename: string, stream: FileSystemWritableFileStream) => {
+        await saveDocument({ filename, stream, host: true });
+    });
+
+    events.function('doc.hostSnapshot', (filename: string, stream: FileSystemWritableFileStream, getPose: () => unknown) => {
+        return scene.commandQueue.enqueue(async () => {
+            const layers: Splat[] = [];
+            try {
+                // Copy mutable instance lists, palettes and layer transforms together.
+                // Static rows are immutable and retained by the detached layer copies.
+                for (const splat of events.invoke('scene.allSplats') as Splat[]) {
+                    const all = IndexRanges.fromPredicate(splat.instances.count, () => true);
+                    layers.push(splat.createLayer(all, splat.name));
+                }
+                const visible = layers.filter(layer => layer.visible && layer.instances.count > 0);
+                const pose = getPose();
+                // saveDocument captures view, poses and timeline before its first await.
+                await saveDocument({ filename, stream, host: true, layers });
+                const fs = new MemoryFileSystem();
+                if (visible.length) {
+                    await writeSplatFile(visible, { maxSHBands: 3 }, 'spz', 'capture.spz', { spzVersion: 4 }, fs);
+                }
+                const render = fs.results.get('capture.spz');
+                if (visible.length && !render?.length) throw new Error('The capture export is empty');
+                return { pose, renderData: render ? render.slice().buffer : new ArrayBuffer(0) };
+            } finally {
+                for (const layer of layers) layer.destroy();
+            }
+        });
+    });
 
     // handle user requesting a new document
     events.function('doc.new', async () => {

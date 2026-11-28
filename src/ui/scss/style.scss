@@ -366,3 +366,12 @@ body {
     font-weight: bold;
     font-style: normal;
 }
+
+// Preserve the panels' own open states when the host temporarily hides its tools.
+.host-hide-chrome {
+    #canvas-container > :not(canvas, #annotation-container, #tools-container),
+    #main-container > :not(#canvas-container),
+    #tooltips-container {
+        display: none !important;
+    }
+}

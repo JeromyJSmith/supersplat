@@ -21,5 +21,5 @@ export {
     GZipWriter,
     pickWriteTarget,
     ProgressWriter,
-    WriteTarget
+    type WriteTarget
 } from './write';

@@ -763,5 +763,5 @@ const registerRenderEvents = (scene: Scene, events: Events) => {
     });
 };
 
-export { ImageSettings, registerRenderEvents };
+export { type ImageSettings, registerRenderEvents };
 export type { VideoSettings } from './video-config';

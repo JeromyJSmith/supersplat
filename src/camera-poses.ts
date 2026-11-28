@@ -336,4 +336,4 @@ const registerCameraPosesEvents = (events: Events) => {
     });
 };
 
-export { registerCameraPosesEvents, CameraAnimTrack, Pose };
+export { registerCameraPosesEvents, CameraAnimTrack, type Pose };

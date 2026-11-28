@@ -494,4 +494,4 @@ const registerPublishEvents = (events: Events) => {
     });
 };
 
-export { PublishLimits, PublishSettings, UserStatus, registerPublishEvents };
+export { type PublishLimits, type PublishSettings, type UserStatus, registerPublishEvents };

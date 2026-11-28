@@ -245,4 +245,4 @@ class Popup extends Container {
     }
 }
 
-export { ShowOptions, Popup };
+export { type ShowOptions, Popup };

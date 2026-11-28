@@ -49,4 +49,4 @@ interface AnimTrack {
     restore(snapshot: unknown): void;
 }
 
-export { AnimTrack };
+export { type AnimTrack };
